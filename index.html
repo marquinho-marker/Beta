@@ -1,0 +1,217 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bet Skill</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  body{background:#111;color:#fff;font-family:sans-serif;margin:0;padding:20px;}
+  .card{background:#222;padding:15px;margin:15px 0;border-radius:10px;box-shadow:0 0 10px #000;}
+  input, select, button{margin:5px; padding:5px; border-radius:5px;}
+  #matchDisplay.hidden{display:none;}
+</style>
+</head>
+<body>
+
+<h1>🎮 Bet Skill PWA</h1>
+
+<!-- Login / Coins -->
+<div class="card" id="loginCard">
+  <h3>Login</h3>
+  <input type="text" id="username" placeholder="Nome do usuário">
+  <button onclick="login()">Entrar</button>
+  <p>Coins: <span id="coins">1000</span></p>
+</div>
+
+<!-- Histórico -->
+<div class="card" id="historyCard">
+  <h3>Histórico de apostas</h3>
+  <ul id="historyList"></ul>
+</div>
+
+<!-- Ranking -->
+<div class="card" id="rankingCard">
+  <h3>Ranking da temporada</h3>
+  <ol id="rankingList"></ol>
+</div>
+
+<!-- Temporadas -->
+<div class="card" id="seasonCard">
+  <h3>Temporada</h3>
+  <p>Tempo restante até reset: <span id="seasonTimer"></span></p>
+</div>
+
+<!-- Mini-jogo simples -->
+<div class="card" id="miniGameCard">
+  <h3>Mini-jogo de aposta rápida</h3>
+  <input type="number" id="betAmount" placeholder="Coins para apostar">
+  <button onclick="playMiniGame()">Apostar</button>
+  <p id="miniResult"></p>
+</div>
+
+<!-- Mini-jogo Futebol Realista -->
+<div class="card" id="footballMatchCard">
+  <h3>⚽ Partida Realista: Time A x Time B</h3>
+  <p>Escolha antes da partida quem vai ganhar:</p>
+  <select id="footballChoice">
+    <option value="Time A">Time A</option>
+    <option value="Empate">Empate</option>
+    <option value="Time B">Time B</option>
+  </select>
+  <input type="number" id="footballBet" placeholder="Coins para apostar">
+  <br>
+  <button onclick="startRealisticMatch()">Começar Partida</button>
+
+  <div id="matchDisplay" class="hidden">
+    <p>⏱ Minuto: <span id="gameMinute">0</span>'</p>
+    <p>Placar: <span id="scoreA">0</span> x <span id="scoreB">0</span></p>
+    <div style="position:relative; width:300px; height:50px; margin:auto; border:1px solid #fff; border-radius:25px; overflow:hidden;">
+      <div id="ball" style="position:absolute; width:20px; height:20px; background:#fff; border-radius:50%; left:0; top:15px;"></div>
+    </div>
+    <p id="eventLog" style="margin-top:10px; color:#0f0;"></p>
+    <p id="footballResult" style="margin-top:10px; font-weight:bold;"></p>
+  </div>
+</div>
+
+<script>
+// ====== Usuário / Coins ======
+let coins=1000, history=[];
+function login(){
+  const user=document.getElementById("username").value;
+  if(!user) return alert("Digite seu nome!");
+  alert("Bem-vindo, "+user+"!");
+  loadUser();
+}
+function saveUser(){
+  localStorage.setItem("coins",coins);
+  localStorage.setItem("history",JSON.stringify(history));
+}
+function loadUser(){
+  const c=localStorage.getItem("coins");
+  if(c) coins=parseInt(c);
+  const h=localStorage.getItem("history");
+  if(h) history=JSON.parse(h);
+  document.getElementById("coins").innerText=coins;
+  updateHistory();
+}
+function updateHistory(){
+  const ul=document.getElementById("historyList");
+  ul.innerHTML="";
+  history.slice(0,10).forEach(h=>{
+    const li=document.createElement("li");
+    li.textContent=`[${h.date}] ${h.choice} → ${h.result} | ΔCoins:${h.delta>0?"+":""}${h.delta}`;
+    ul.appendChild(li);
+  });
+}
+
+// ====== Temporada / Ranking ======
+let seasonTime=3600; // 1 hora
+function seasonTick(){
+  seasonTime--;
+  if(seasonTime<=0){
+    coins=1000; history=[]; seasonTime=3600;
+    saveUser();
+    updateHistory();
+    updateRanking();
+  }
+  document.getElementById("seasonTimer").innerText=seasonTime+"s";
+}
+setInterval(seasonTick,1000);
+
+let ranking=[{name:"Alice",coins:1200},{name:"Bob",coins:1100}];
+function updateRanking(){
+  const ol=document.getElementById("rankingList");
+  ranking.push({name:"Você",coins});
+  ranking.sort((a,b)=>b.coins-a.coins);
+  ol.innerHTML="";
+  ranking.slice(0,5).forEach(r=>{
+    const li=document.createElement("li");
+    li.textContent=`${r.name}: ${r.coins}`;
+    ol.appendChild(li);
+  });
+}
+
+// ====== Mini-jogo rápido ======
+function playMiniGame(){
+  const aposta=parseInt(document.getElementById("betAmount").value);
+  if(!aposta||aposta>coins) return alert("Aposta inválida!");
+  const resultado=Math.random()<0.5?"Ganhou":"Perdeu";
+  const delta=resultado==="Ganhou"?aposta:-aposta;
+  coins+=delta;
+  document.getElementById("coins").innerText=coins;
+  document.getElementById("miniResult").innerText=`Resultado: ${resultado} | ΔCoins:${delta>0?"+":""}${delta}`;
+  history.unshift({date:new Date().toLocaleString(), choice:"MiniGame", result:resultado, delta});
+  saveUser();
+  updateHistory();
+  updateRanking();
+}
+
+// ====== Mini-jogo Futebol Realista ======
+let matchInterval, scoreA=0, scoreB=0, minute=0;
+function startRealisticMatch(){
+  const aposta=parseInt(document.getElementById("footballBet").value);
+  if(!aposta||aposta>coins) return alert("Aposta inválida!");
+  const escolha=document.getElementById("footballChoice").value;
+  document.getElementById("matchDisplay").classList.remove("hidden");
+  document.getElementById("footballResult").innerText="";
+  document.getElementById("eventLog").innerText="";
+
+  scoreA=0; scoreB=0; minute=0;
+  document.getElementById("scoreA").innerText=scoreA;
+  document.getElementById("scoreB").innerText=scoreB;
+  document.getElementById("gameMinute").innerText=minute;
+
+  const odds={"Time A":(1.5+Math.random()*1.5).toFixed(2),
+              "Empate":(2.0+Math.random()*1.5).toFixed(2),
+              "Time B":(1.5+Math.random()*1.5).toFixed(2)};
+
+  matchInterval=setInterval(()=>{
+    minute+=5;
+    document.getElementById("gameMinute").innerText=minute;
+
+    let event="";
+    if(Math.random()<0.25){scoreA++; event="⚽ Gol do Time A!";}
+    if(Math.random()<0.25){scoreB++; event="⚽ Gol do Time B!";}
+    if(Math.random()<0.1) event="🟨 Cartão amarelo!";
+    if(Math.random()<0.05) event="🟥 Cartão vermelho!";
+    if(Math.random()<0.1) event="🏟 Escanteio!";
+    if(event!="") document.getElementById("eventLog").innerText=event;
+
+    document.getElementById("scoreA").innerText=scoreA;
+    document.getElementById("scoreB").innerText=scoreB;
+
+    const ball=document.getElementById("ball");
+    let pos=Math.random()*280; ball.style.left=pos+"px";
+
+    if(minute>=90){
+      clearInterval(matchInterval);
+      let resultado;
+      if(scoreA>scoreB) resultado="Time A";
+      else if(scoreB>scoreA) resultado="Time B";
+      else resultado="Empate";
+
+      const delta=escolha===resultado?Math.round(aposta*odds[escolha]):-aposta;
+      coins+=delta;
+      history.unshift({date:new Date().toLocaleString(), choice:escolha, result:resultado, delta});
+      document.getElementById("coins").innerText=coins;
+      document.getElementById("footballResult").innerText=`⚽ Fim do jogo! Resultado: ${scoreA} x ${scoreB} → ${resultado} | ΔCoins:${delta>0?"+":""}${delta}`;
+      saveUser();
+      updateHistory();
+      updateRanking();
+    }
+  },500);
+}
+
+// ====== PWA Service Worker ======
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(()=>console.log("SW registrado!"));
+}
+
+// ====== Carregar usuário ao abrir ======
+loadUser();
+updateRanking();
+</script>
+
+</body>
+</html>
